@@ -8,7 +8,7 @@ import { Platform } from 'react-native';
 // });
 // constants.ts
 // ✅ Use a CDN model for now - you can change this later
-export const MODEL_URL = 'https://raw.githubusercontent.com/amBITionV2/Mentally_disturbed_Llamas-527C-AI-11/main/cool_man/scene.gltf';
+export const MODEL_URL = 'https://raw.githubusercontent.com/amBITionV2/Mentally_disturbed_Llamas-527C-AI-11/main/rpm_tex.glb';
 
 
 

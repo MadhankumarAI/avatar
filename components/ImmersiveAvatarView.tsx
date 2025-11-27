@@ -1,5 +1,5 @@
-// components/ImmersiveAvatarView.tsx
-import React, { useState, useRef } from 'react';
+// components/ImmersiveAvatarView.tsx - UPDATED VERSION
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   StyleSheet,
@@ -8,11 +8,11 @@ import {
   Animated,
   PanResponder,
   Dimensions,
-  Platform,
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import AvatarSessionManager from '../utils/AvatarSessionManager';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const MINIMIZED_SIZE = 120;
@@ -32,6 +32,8 @@ export default function ImmersiveAvatarView({
   onClose,
 }: ImmersiveAvatarViewProps) {
   const [isMinimized, setIsMinimized] = useState(false);
+  const [htmlContent, setHtmlContent] = useState('');
+  
   const pan = useRef(
     new Animated.ValueXY({
       x: SCREEN_WIDTH - MINIMIZED_SIZE - DRAG_PADDING,
@@ -40,6 +42,32 @@ export default function ImmersiveAvatarView({
   ).current;
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const webViewRef = useRef<WebView>(null);
+
+  // Save session and preload HTML on mount
+  useEffect(() => {
+    const initializeSession = async () => {
+      await AvatarSessionManager.initialize();
+      
+      // Generate HTML for both states
+      const fullscreenHtml = generateViewerHtml(false);
+      const minimizedHtml = generateViewerHtml(true);
+      
+      // Cache both versions
+      AvatarSessionManager.cacheHtml(avatarId, minimizedHtml);
+      
+      // Save session with preloaded HTML
+      await AvatarSessionManager.saveSession(
+        avatarId,
+        modelUrl,
+        profile,
+        minimizedHtml
+      );
+      
+      setHtmlContent(fullscreenHtml);
+    };
+
+    initializeSession();
+  }, [avatarId, modelUrl, profile]);
 
   const panResponder = useRef(
     PanResponder.create({
@@ -92,6 +120,14 @@ export default function ImmersiveAvatarView({
 
   const handleMinimize = () => {
     setIsMinimized(true);
+    // Load cached minimized HTML
+    const cachedHtml = AvatarSessionManager.getCachedHtml(avatarId);
+    if (cachedHtml) {
+      setHtmlContent(cachedHtml);
+    } else {
+      setHtmlContent(generateViewerHtml(true));
+    }
+    
     Animated.spring(pan, {
       toValue: {
         x: SCREEN_WIDTH - MINIMIZED_SIZE - DRAG_PADDING,
@@ -103,13 +139,20 @@ export default function ImmersiveAvatarView({
 
   const handleMaximize = () => {
     setIsMinimized(false);
+    setHtmlContent(generateViewerHtml(false));
+    
     Animated.spring(pan, {
       toValue: { x: 0, y: 0 },
       useNativeDriver: false,
     }).start();
   };
 
-  const generateViewerHtml = () => {
+  const generateViewerHtml = (minimized: boolean) => {
+    const particleCount = minimized ? 8 : 25;
+    const pixelRatio = minimized ? 1.5 : 2;
+    const shadowsEnabled = !minimized;
+    const autoRotate = minimized;
+
     return `
 <!DOCTYPE html>
 <html>
@@ -120,7 +163,7 @@ export default function ImmersiveAvatarView({
         body { 
             margin: 0; 
             overflow: hidden; 
-            background: linear-gradient(135deg, #75798aff 0%, #c6b3d8ff 100%);
+            background: linear-gradient(135deg, ${profile.theme?.primary?.[0] || '#75798aff'} 0%, ${profile.theme?.primary?.[1] || '#c6b3d8ff'} 100%);
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         }
         canvas { 
@@ -139,15 +182,15 @@ export default function ImmersiveAvatarView({
         }
         .particle {
             position: absolute;
-            background: radial-gradient(circle, rgba(255,255,255,0.4) 0%, rgba(255,255,255,0) 70%);
+            background: radial-gradient(circle, rgba(255,255,255,${minimized ? '0.3' : '0.4'}) 0%, rgba(255,255,255,0) 70%);
             border-radius: 50%;
-            animation: float 20s infinite ease-in-out;
+            animation: float ${minimized ? '15s' : '20s'} infinite ease-in-out;
         }
         @keyframes float {
-            0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.3; }
-            25% { transform: translate(30px, -50px) scale(1.1); opacity: 0.6; }
-            50% { transform: translate(-20px, -100px) scale(0.9); opacity: 0.4; }
-            75% { transform: translate(40px, -70px) scale(1.05); opacity: 0.5; }
+            0%, 100% { transform: translate(0, 0) scale(1); opacity: ${minimized ? '0.2' : '0.3'}; }
+            ${minimized ? '50%' : '25%'} { transform: translate(${minimized ? '20px' : '30px'}, ${minimized ? '-40px' : '-50px'}) scale(${minimized ? '1' : '1.1'}); opacity: ${minimized ? '0.4' : '0.6'}; }
+            ${!minimized ? '50% { transform: translate(-20px, -100px) scale(0.9); opacity: 0.4; }' : ''}
+            ${!minimized ? '75% { transform: translate(40px, -70px) scale(1.05); opacity: 0.5; }' : ''}
         }
         .loading {
             position: absolute;
@@ -155,15 +198,16 @@ export default function ImmersiveAvatarView({
             left: 50%;
             transform: translate(-50%, -50%);
             color: white;
-            font-size: 18px;
+            font-size: ${minimized ? '14px' : '18px'};
             font-weight: 600;
             text-shadow: 0 2px 10px rgba(0,0,0,0.3);
             z-index: 10;
             text-align: center;
+            display: ${minimized ? 'none' : 'block'};
         }
         .loading-spinner {
-            width: 50px;
-            height: 50px;
+            width: ${minimized ? '30px' : '50px'};
+            height: ${minimized ? '30px' : '50px'};
             border: 4px solid rgba(255,255,255,0.3);
             border-top-color: white;
             border-radius: 50%;
@@ -178,7 +222,7 @@ export default function ImmersiveAvatarView({
 <body>
     <div class="loading" id="loading">
         <div class="loading-spinner"></div>
-         <div>Loading ${profile.name}...</div>
+        <div>Loading ${profile.name}...</div>
     </div>
     <div class="particles" id="particles"></div>
     <script type="importmap">
@@ -194,30 +238,30 @@ export default function ImmersiveAvatarView({
         import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
         import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-        const isMinimized = ${isMinimized};
+        const isMinimized = ${minimized};
         const modelUrl = '${modelUrl}';
 
-        // Create floating particles
+        // Create particles
         const particlesContainer = document.getElementById('particles');
-        const particleCount = isMinimized ? 10 : 25;
-        
-        for (let i = 0; i < particleCount; i++) {
+        for (let i = 0; i < ${particleCount}; i++) {
             const particle = document.createElement('div');
             particle.className = 'particle';
-            const size = Math.random() * 6 + 3;
+            const size = Math.random() * ${minimized ? '4' : '6'} + ${minimized ? '2' : '3'};
             particle.style.width = size + 'px';
             particle.style.height = size + 'px';
             particle.style.left = Math.random() * 100 + '%';
             particle.style.top = Math.random() * 100 + '%';
-            particle.style.animationDelay = Math.random() * 20 + 's';
-            particle.style.animationDuration = (Math.random() * 15 + 10) + 's';
+            particle.style.animationDelay = Math.random() * ${minimized ? '15' : '20'} + 's';
+            particle.style.animationDuration = (Math.random() * ${minimized ? '10' : '15'} + ${minimized ? '10' : '10'}) + 's';
             particlesContainer.appendChild(particle);
         }
 
-        // Setup Three.js scene
+        // Setup Three.js
         const scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x667eea);
-        scene.fog = new THREE.Fog(0x764ba2, 8, 20);
+        scene.background = new THREE.Color('${profile.theme?.accent || '#667eea'}');
+        if (!isMinimized) {
+            scene.fog = new THREE.Fog(0x764ba2, 8, 20);
+        }
 
         const camera = new THREE.PerspectiveCamera(
             isMinimized ? 40 : 50, 
@@ -229,46 +273,47 @@ export default function ImmersiveAvatarView({
         const renderer = new THREE.WebGLRenderer({ 
             antialias: true, 
             alpha: false,
-            powerPreference: 'high-performance'
+            powerPreference: isMinimized ? 'low-power' : 'high-performance'
         });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, ${pixelRatio}));
         renderer.setSize(window.innerWidth, window.innerHeight);
         renderer.outputColorSpace = THREE.SRGBColorSpace;
-        renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.shadowMap.enabled = ${shadowsEnabled};
+        if (${shadowsEnabled}) {
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        }
         document.body.appendChild(renderer.domElement);
 
-        // Enhanced dramatic lighting
-        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, isMinimized ? 0.8 : 0.6);
         scene.add(ambientLight);
         
-        const mainLight = new THREE.SpotLight(0xffffff, 1000);
-        mainLight.position.set(5, 10, 5);
-        mainLight.castShadow = true;
-        mainLight.shadow.mapSize.width = 2048;
-        mainLight.shadow.mapSize.height = 2048;
-        mainLight.angle = Math.PI / 5;
-        mainLight.penumbra = 0.4;
-        mainLight.decay = 2;
+        const mainLight = isMinimized 
+            ? new THREE.DirectionalLight(0xffffff, 1.2)
+            : new THREE.SpotLight(0xffffff, 1000);
+            
+        mainLight.position.set(5, isMinimized ? 8 : 10, 5);
+        if (!isMinimized) {
+            mainLight.castShadow = true;
+            mainLight.shadow.mapSize.width = 2048;
+            mainLight.shadow.mapSize.height = 2048;
+            mainLight.angle = Math.PI / 5;
+            mainLight.penumbra = 0.4;
+            mainLight.decay = 2;
+        }
         scene.add(mainLight);
         
-        const fillLight = new THREE.SpotLight(0x667eea, 1.8);
-        fillLight.position.set(-5, 6, -3);
-        fillLight.angle = Math.PI / 4;
-        fillLight.penumbra = 0.5;
-        scene.add(fillLight);
+        if (!isMinimized) {
+            const fillLight = new THREE.SpotLight(0x667eea, 1.8);
+            fillLight.position.set(-5, 6, -3);
+            fillLight.angle = Math.PI / 4;
+            fillLight.penumbra = 0.5;
+            scene.add(fillLight);
 
-        const rimLight = new THREE.DirectionalLight(0x764ba2, 12);
-        rimLight.position.set(0, 4, -8);
-        scene.add(rimLight);
-
-        const accentLight1 = new THREE.PointLight(0x667eea, 1, 399);
-        accentLight1.position.set(4, 3, 4);
-        scene.add(accentLight1);
-
-        const accentLight2 = new THREE.PointLight(0x764ba2, 1, 12);
-        accentLight2.position.set(-4, 3, -4);
-        scene.add(accentLight2);
+            const rimLight = new THREE.DirectionalLight(0x764ba2, 12);
+            rimLight.position.set(0, 4, -8);
+            scene.add(rimLight);
+        }
 
         // Controls
         const controls = new OrbitControls(camera, renderer.domElement);
@@ -276,7 +321,8 @@ export default function ImmersiveAvatarView({
         controls.dampingFactor = 0.06;
         controls.enableZoom = !isMinimized;
         controls.enablePan = false;
-        controls.autoRotate = false;
+        controls.autoRotate = ${autoRotate};
+        controls.autoRotateSpeed = 0.5;
         controls.minDistance = 1.5;
         controls.maxDistance = 12;
         controls.maxPolarAngle = Math.PI / 1.8;
@@ -284,6 +330,7 @@ export default function ImmersiveAvatarView({
 
         // Load Model
         const loader = new GLTFLoader();
+        loader.setCrossOrigin('anonymous');
         let model = null;
         let mixer = null;
 
@@ -293,12 +340,15 @@ export default function ImmersiveAvatarView({
                 model = gltf.scene;
                 scene.add(model);
 
-                document.getElementById('loading').style.display = 'none';
+                const loadingEl = document.getElementById('loading');
+                if (loadingEl) loadingEl.style.display = 'none';
 
                 model.traverse((node) => {
                     if (node.isMesh) {
-                        node.castShadow = true;
-                        node.receiveShadow = true;
+                        if (${shadowsEnabled}) {
+                            node.castShadow = true;
+                            node.receiveShadow = true;
+                        }
                         
                         if (node.material) {
                             node.material.needsUpdate = true;
@@ -351,11 +401,11 @@ export default function ImmersiveAvatarView({
 
                 controls.update();
                 
-                // Notify React Native
                 if (window.ReactNativeWebView) {
                     window.ReactNativeWebView.postMessage(JSON.stringify({ 
                         type: 'modelLoaded', 
-                        avatarId: ${avatarId} 
+                        avatarId: ${avatarId},
+                        cached: true
                     }));
                 }
             },
@@ -364,51 +414,53 @@ export default function ImmersiveAvatarView({
                     ? Math.round((xhr.loaded / xhr.total) * 100)
                     : '...';
                 const loadingEl = document.getElementById('loading');
-                if (loadingEl) {
-                    loadingEl.querySelector('div:last-child').textContent = 
-                        'Loading ${profile.name}... ' + percent + '%';
+                if (loadingEl && !isMinimized) {
+                    const textEl = loadingEl.querySelector('div:last-child');
+                    if (textEl) textEl.textContent = 'Loading ${profile.name}... ' + percent + '%';
                 }
             },
             (error) => {
                 console.error('Error loading model:', error);
-                document.getElementById('loading').innerHTML = 
-                    '<div style="color: #ff6b6b;">Failed to load avatar</div>';
+                const loadingEl = document.getElementById('loading');
+                if (loadingEl) {
+                    loadingEl.innerHTML = '<div style="color: #ff6b6b;">Failed to load</div>';
+                }
             }
         );
 
         // Animation loop
         let time = 0;
         const clock = new THREE.Clock();
+        let frameCount = 0;
         
         function animate() {
             requestAnimationFrame(animate);
+            
+            // Reduce frame rate in minimized mode
+            if (isMinimized) {
+                frameCount++;
+                if (frameCount % 2 !== 0) return;
+            }
+            
             const delta = clock.getDelta();
             time += delta;
             
             if (mixer) {
                 mixer.update(delta);
             }
-            
-            if (model && !controls.enabled) {
-                model.rotation.y = Math.sin(time * 0.3) * 0.05;
-            }
-
-            accentLight1.intensity = 1 + Math.sin(time * 2) * 0.4;
-            accentLight2.intensity = 1 + Math.cos(time * 2) * 0.4;
-            
-            accentLight1.position.x = 4 + Math.sin(time) * 1;
-            accentLight2.position.x = -4 + Math.cos(time) * 1;
 
             controls.update();
             renderer.render(scene, camera);
         }
         animate();
 
-        window.addEventListener('resize', () => {
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-        });
+        if (!isMinimized) {
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
     </script>
 </body>
 </html>`;
@@ -419,17 +471,18 @@ export default function ImmersiveAvatarView({
       <View style={styles.fullscreenContainer}>
         <WebView
           ref={webViewRef}
-          source={{ html: generateViewerHtml() }}
+          source={{ html: htmlContent }}
           style={styles.webview}
           javaScriptEnabled={true}
           domStorageEnabled={true}
           originWhitelist={['*']}
           allowFileAccess={true}
+          cacheEnabled={true}
           onMessage={(event) => {
             try {
               const data = JSON.parse(event.nativeEvent.data);
               if (data.type === 'modelLoaded') {
-                console.log('Model loaded for avatar:', data.avatarId);
+                console.log('Model loaded (cached:', data.cached, ')');
               }
             } catch (e) {
               console.log('WebView message:', event.nativeEvent.data);
@@ -437,7 +490,6 @@ export default function ImmersiveAvatarView({
           }}
         />
 
-        {/* Control overlay */}
         <View style={styles.controlsOverlay}>
           <TouchableOpacity
             style={[styles.controlButton, { backgroundColor: profile.theme.accent }]}
@@ -458,7 +510,6 @@ export default function ImmersiveAvatarView({
           )}
         </View>
 
-        {/* Info badge */}
         <LinearGradient
           colors={profile.theme.primary}
           start={{ x: 0, y: 0 }}
@@ -469,7 +520,6 @@ export default function ImmersiveAvatarView({
           <Text style={styles.infoBadgeText}>{profile.name}</Text>
         </LinearGradient>
 
-        {/* Interaction hint */}
         <View style={styles.hintBadge}>
           <Text style={styles.hintText}>🖱️ Drag to rotate • Pinch to zoom</Text>
         </View>
@@ -477,7 +527,6 @@ export default function ImmersiveAvatarView({
     );
   }
 
-  // Minimized draggable view
   return (
     <Animated.View
       {...panResponder.panHandlers}
@@ -504,14 +553,14 @@ export default function ImmersiveAvatarView({
           ]}
         >
           <WebView
-            source={{ html: generateViewerHtml() }}
+            source={{ html: htmlContent }}
             style={styles.minimizedWebView}
             javaScriptEnabled={true}
             scrollEnabled={false}
             pointerEvents="none"
+            cacheEnabled={true}
           />
 
-          {/* Expand indicator */}
           <LinearGradient
             colors={profile.theme.primary}
             style={styles.expandIndicator}
@@ -520,7 +569,6 @@ export default function ImmersiveAvatarView({
           </LinearGradient>
         </View>
 
-        {/* Drag indicator */}
         <View style={styles.dragIndicator}>
           <View style={styles.dragDot} />
           <View style={styles.dragDot} />

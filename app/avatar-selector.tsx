@@ -23,6 +23,7 @@ import {
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { getModelUrlById } from '../utils/AvatarModel';
+import AvatarSessionManager from '../utils/AvatarSessionManager';
 
 
 const avatarData = [
@@ -133,7 +134,7 @@ const avatarData = [
     tone: 'Supportive',
     theme: {
       primary: ['#757ea7ff', '#7d7089ff'],
-      secondary: ['#7a94d1ff', '#3a3a39ff'],
+      secondary: ['#20e134ff', '#3a3a39ff'],
       accent: '#757ea7ff',
       border: '#b4acbcff',
     },
@@ -193,16 +194,48 @@ export default function AvatarSelector() {
     });
   };
 
-  const handleChooseAvatar = () => {
+  const handleChooseAvatar = async () => {
     const modelUrl = getModelUrlById(currentAvatar.id);
-    router.push({
-      pathname: '/immersive-avatar',
-      params: {
-        avatarId: currentAvatar.id.toString(),
-        modelUrl: modelUrl,
-        profileData: JSON.stringify(currentAvatar),
-      },
-    });
+    
+    try {
+      // Save to session manager for persistence
+      await AvatarSessionManager.saveSession(
+        currentAvatar.id,
+        modelUrl,
+        {
+          id: currentAvatar.id,
+          name: currentAvatar.name,
+          character: currentAvatar.character,
+          mode: currentAvatar.mode,
+          tone: currentAvatar.tone,
+          description: currentAvatar.description,
+          theme: currentAvatar.theme,
+        }
+      );
+      
+      console.log('✅ Avatar session saved:', currentAvatar.name);
+      
+      // Navigate to immersive view
+      router.push({
+        pathname: '/immersive-avatar',
+        params: {
+          avatarId: currentAvatar.id.toString(),
+          modelUrl: modelUrl,
+          profileData: JSON.stringify(currentAvatar),
+        },
+      });
+    } catch (error) {
+      console.error('❌ Failed to save avatar session:', error);
+      // Still navigate even if save fails
+      router.push({
+        pathname: '/immersive-avatar',
+        params: {
+          avatarId: currentAvatar.id.toString(),
+          modelUrl: modelUrl,
+          profileData: JSON.stringify(currentAvatar),
+        },
+      });
+    }
   };
 
   const getCarouselPosition = (index) => {

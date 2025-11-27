@@ -23,9 +23,7 @@
         "backgroundColor": "#000000"
       },
       "package": "com.example.avatarapp",
-      "permissions": [
-        "INTERNET"
-      ]
+      "permissions": ["INTERNET"]
     },
     "web": {
       "favicon": "./assets/images/favicon.png"
@@ -34,18 +32,22 @@
       [
         "expo-build-properties",
         {
-          "ios": {
-            "useFrameworks": "static"
-          },
-          "android": {
-            "useFrameworks": "static"
-          }
+          "ios": { "useFrameworks": "static" },
+          "android": { "useFrameworks": "static" }
         }
       ],
       "expo-router"
     ],
     "experiments": {
       "tsconfigPaths": true
+    },
+
+    "updates": {
+      "enabled": true,
+      "fallbackToCacheTimeout": 0
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
     }
   }
 }

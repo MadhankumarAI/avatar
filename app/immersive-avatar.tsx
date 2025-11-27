@@ -39,32 +39,28 @@ const getDefaultProfile = () => ({
 export default function ImmersiveAvatarScreen() {
   const navigation = useNavigation<ImmersiveAvatarScreenNavigationProp>();
   const route = useRoute<ImmersiveAvatarScreenRouteProp>();
-  
 
+  if (!route || !route.params) {
+    return (
+      <View style={styles.errorContainer}>
+        <Text style={styles.errorText}>Navigation error</Text>
+        <Text style={styles.errorSubtext}>
+          Please select an avatar from the Avatar Selector
+        </Text>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => navigation.navigate('avatar-selector')}
+        >
+          <Text style={styles.backButtonText}>Go to Avatar Selector</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
-// ADD THIS:
-if (!route || !route.params) {
-  return (
-    <View style={styles.errorContainer}>
-      <Text style={styles.errorText}>⚠️ Navigation error</Text>
-      <Text style={styles.errorSubtext}>
-        Please select an avatar from the Avatar Selector
-      </Text>
-      <TouchableOpacity
-        style={styles.backButton}
-        onPress={() => navigation.navigate('avatar-selector')}
-      >
-        <Text style={styles.backButtonText}>Go to Avatar Selector</Text>
-      </TouchableOpacity>
-    </View>
-  );
-}
-// NEW CODE:
-const params = route?.params || {};
-const avatarId = params?.avatarId ? parseInt(params.avatarId as string) : 1;
-const modelUrl = params?.modelUrl || getModelUrlById(avatarId);
+  const params = route?.params || {};
+  const avatarId = params?.avatarId ? parseInt(params.avatarId as string) : 1;
+  const modelUrl = params?.modelUrl || getModelUrlById(avatarId);
   
-  // Parse profile data if it's a JSON string (from Expo Router)
   let profile = params.profile;
   if (typeof params.profileData === 'string') {
     try {
@@ -79,11 +75,10 @@ const modelUrl = params?.modelUrl || getModelUrlById(avatarId);
     profile = getDefaultProfile();
   }
 
-  // Validate that we have all required data
   if (!profile || !profile.name || !profile.theme) {
     return (
       <View style={styles.errorContainer}>
-        <Text style={styles.errorText}>❌ Avatar data is missing</Text>
+        <Text style={styles.errorText}>Avatar data is missing</Text>
         <Text style={styles.errorSubtext}>
           Please select an avatar from the Avatar Selector
         </Text>
